@@ -11,18 +11,20 @@ function moneyLine(label,value){return `<div class="data-line"><span>${esc(label
 function row(values,cells="td"){return "<tr>"+values.map(v=>`<${cells}>${esc(v)}</${cells}>`).join("")+"</tr>";}
 function setTable(id,headers,rows){$(id).innerHTML="<thead>"+row(headers,"th")+"</thead><tbody>"+rows.map(r=>row(r)).join("")+"</tbody>";}
 function initializeFields(){
-  $("inputs").innerHTML=GROUPS.map(([title,items],idx)=>`<details class="panel" ${idx===0?"open":""}><summary>${esc(title)}</summary><div class="field-grid">${items.map(([key,label,unit,min,max,step])=>`<label for="${key}">${esc(label)} <small>${esc(unit)}</small><input id="${key}" name="${key}" type="number" min="${min}" max="${max}" step="${step}" inputmode="decimal" required></label>`).join("")}</div></details>`).join("");
+  $("inputs").innerHTML=GROUPS.map(([title,items],idx)=>`<details class="panel" ${idx===0?"open":""}><summary>${esc(title)}</summary><div class="field-grid">${items.map(([key,label,unit,min,max,step])=>`<div class="field-row"><label for="${key}">${esc(label)}</label><div class="number-field"><input id="${key}" name="${key}" type="number" min="${min}" max="${max}" step="${step}" inputmode="decimal" aria-describedby="${key}-unit" required><span class="unit" id="${key}-unit">${esc(unit)}</span></div></div>`).join("")}</div></details>`).join("");
 }
 const inputs=()=>Object.fromEntries(GROUPS.flatMap(([,items])=>items.map(([key])=>[key,$(key).value])));
 function reset(type){const values=samplePreset(type);for(const [key,value] of Object.entries(values))$(key).value=value;render();}
 function render(){
   const {values:a,errors}=validate(inputs());
   if(errors.length){
-    latest=null;$("errors").hidden=false;$("errors").textContent=errors.join("\n");$("result-status").textContent="Review inputs";$("output").hidden=true;setButtons(false);return;
+    latest=null;$("errors").hidden=false;$("errors").textContent=errors.join("\n");$("result-status").textContent="Review inputs";showResults(false);setButtons(false);return;
   }
   $("errors").hidden=true;
   try {
-    const r=calculate(a);latest={a,r};$("output").hidden=false;$("result-status").textContent="Estimate ready";setButtons(true);
+    const r=calculate(a);latest={a,r};showResults(true);$("result-status").textContent="Estimate ready";setButtons(true);
+    $("summary-period").textContent=a.contractYears+" years";
+    $("summary-distance").textContent=number(r.totalKm)+" km";
     $("kpis").innerHTML=[["Purchase capital",r.capitalCost],["Contract cost",r.totalCost],["Full quotation",r.totalQuote],["Quoted rate / km",r.quotePerKm]].map(([label,val])=>`<article class="kpi"><span>${label}</span><strong>${fmt(val)}</strong></article>`).join("");
     const t=r.totals;
     const categories=[
@@ -52,15 +54,54 @@ function render(){
       ["Scope limit","No asset replacements after useful life; no real wage compliance, actual tax determination, quote collection, payment processing or profit assertion. No asset interest-plus-principal double-counting. Users supply approved values."],
     ];
     $("formulas").innerHTML=formula.map(([title,detail])=>`<div class="formula"><strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`).join("");
-  }catch(e){latest=null;$("errors").textContent=e.message;$("errors").hidden=false;$("output").hidden=true;setButtons(false);}
+  }catch(e){latest=null;$("errors").textContent=e.message;$("errors").hidden=false;showResults(false);setButtons(false);}
 }
+// Keep result panes synchronized without changing the calculation engine.
+function showResults(ready){
+  $("result-status").classList.toggle("status-error",!ready);
+  for(const id of ["output","reports-body","method-body"])$(id).hidden=!ready;
+  for(const id of ["reports-unavailable","method-unavailable"])$(id).hidden=ready;
+}
+const viewLabels={estimate:"Estimate builder",history:"Saved scenarios",reports:"Cost report",method:"Calculation guide"};
+let currentView="estimate";
+function showView(view,focus=false){
+  if(!Object.hasOwn(viewLabels,view))return;
+  currentView=view;
+  document.querySelectorAll("[data-view-panel]").forEach(panel=>panel.hidden=panel.dataset.viewPanel!==view);
+  document.querySelectorAll(".primary-nav [data-view]").forEach(button=>{
+    const active=button.dataset.view===view;
+    button.classList.toggle("active",active);
+    if(active)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
+  });
+  $("view-title").textContent=viewLabels[view];
+  $("view-label").textContent=viewLabels[view];
+  window.scrollTo({top:0,behavior:"instant"});
+  if(focus){$("view-title").tabIndex=-1;$("view-title").focus({preventScroll:true});}
+}
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view,true)));
 function setButtons(enabled){for(const id of ["save","csv","print"])$(id).disabled=!enabled;}
 function readSaved(){try{const data=JSON.parse(localStorage.getItem(STORE)||"[]");return Array.isArray(data)?data:[];}catch{return [];}}
-function showHistory(){ $("history").replaceChildren(new Option("Select a saved scenario",""),...saved.map((s,idx)=>new Option(s.name+" · "+new Date(s.date).toLocaleDateString("en-IN"),String(idx))));}
+function showHistory(){
+  $("history").replaceChildren(new Option("Select a saved scenario",""),...saved.map((s,idx)=>new Option(s.name+" · "+new Date(s.date).toLocaleDateString("en-IN"),String(idx))));
+  const list=$("history-list");
+  list.replaceChildren();
+  if(!saved.length){const empty=document.createElement("p");empty.className="history-empty";empty.textContent="No saved scenarios yet. Edit an estimate and use Save scenario.";list.append(empty);return;}
+  saved.forEach((scenario,index)=>{
+    const entry=document.createElement("div");entry.className="history-entry";
+    const detail=document.createElement("div"),name=document.createElement("strong"),date=document.createElement("small");
+    name.textContent=scenario.name;date.textContent=(scenario.type==="30"?"30–35 MT":"20–24 MT")+" · "+new Date(scenario.date).toLocaleDateString("en-IN");
+    detail.append(name,date);
+    const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent="Open estimate";
+    button.addEventListener("click",()=>{$("history").value=String(index);$("load").click();});
+    entry.append(detail,button);list.append(entry);
+  });
+}
 function scenarioName(){return $("scenario").value.trim().slice(0,80)||"Sample contract";}
-$("inputs").addEventListener("input",render);
-$("vehicle").addEventListener("change",()=>reset($("vehicle").value));
-$("reset").addEventListener("click",()=>reset($("vehicle").value));
+function clearNotice(){$("storage-status").textContent="";}
+$("inputs").addEventListener("input",()=>{clearNotice();render();});
+$("scenario").addEventListener("input",clearNotice);
+$("vehicle").addEventListener("change",()=>{clearNotice();reset($("vehicle").value);});
+$("reset").addEventListener("click",()=>{clearNotice();reset($("vehicle").value);});
 $("save").addEventListener("click",()=>{
   if(!latest)return;
   const next=[{name:scenarioName(),type:$("vehicle").value,inputs:latest.a,date:new Date().toISOString()},...saved].slice(0,20);
@@ -72,7 +113,7 @@ $("load").addEventListener("click",()=>{
   const s=saved[Number($("history").value)];if(!s||validate(s.inputs||{}).errors.length)return;
   $("scenario").value=String(s.name).slice(0,80);$("vehicle").value=s.type==="30"?"30":"20";
   for(const [key,value] of Object.entries(validate(s.inputs).values))$(key).value=value;
-  render();$("storage-status").textContent="Saved scenario loaded.";
+  render();$("storage-status").textContent="Saved scenario loaded.";showView("estimate");
 });
 $("csv").addEventListener("click",()=>{
   if(!latest)return;
@@ -85,7 +126,9 @@ $("print").addEventListener("click",()=>{
   // Expand all assumption groups for a complete print report, then restore.
   const details=[...document.querySelectorAll("details")],states=details.map(d=>d.open);
   details.forEach(d=>d.open=true);
-  window.addEventListener("afterprint",()=>details.forEach((d,i)=>d.open=states[i]),{once:true});
+  const previous=currentView;
+  $("view-title").textContent="Contract estimate";
+  window.addEventListener("afterprint",()=>{details.forEach((d,i)=>d.open=states[i]);$("view-title").textContent=viewLabels[previous];},{once:true});
   window.print();
 });
 initializeFields();saved=readSaved();showHistory();reset("20");

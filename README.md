@@ -22,3 +22,9 @@ node --test engine.test.mjs
 
 ## Future improvements
 Add user-approved assumption imports with version and provenance, independent business-rule review, comparative scenarios and validated financial export. Real deployment may use a properly authenticated server and audit log; this static demo deliberately avoids collecting user/client records.
+
+## Interface
+
+The public app uses a compact workspace layout inspired by common accounting and cost-reporting software: an estimate builder, live quotation summary, cost report, calculation guide and browser-local scenario history. The layout adapts to phone screens. UI state changes do not change the calculation engine or the sample-input policy. All four input groups and reports appear in the print layout.
+
+Navigation and reporting reference: [Zoho Books navigation guide](https://www.zoho.com/in/books/help/getting-started/navigating-zoho-books.html), [Zoho Books report management](https://www.zoho.com/us/books/help/reports/manage-reports.html), and [QuickBooks Online manual](https://quickbooks.intuit.com/oidam/intuit/sbseg/en_us/quickbooks-online/pdfs/QuickBooks-Priority-Circle-Online-Manual.pdf#page=20). No brand assets or proprietary layouts are copied.
