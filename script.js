@@ -1,4 +1,5 @@
 import {GROUPS,MODEL_VERSION,COMPONENTS,samplePreset,validate,calculate,buildCsv,workerCost} from "./engine.mjs";
+import {MAX_HISTORY,parseHistory} from "./history.mjs";
 const $=id=>document.getElementById(id);
 const rupees=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=v=>rupees.format(v);
@@ -47,14 +48,14 @@ function render(){
       ["Diesel","(distance per year ÷ km per litre) × ₹/litre. Year 1 = "+fmt(fuel)],
       ["DEF and lubricant","DEF litres = diesel litres × configured DEF %. Lubricant allowance = diesel expense × configured %."],
       ["Crew","Daily wage × working days × headcount; supervisors shared across vehicles. Escalate yearly; bonus and overtime separately."],
-      ["Employer charges","PF = lower of wage × configured rate and configured cap. At/below the configured ESI ceiling choose the illustrative ESI amount; otherwise alternative cover. Operator year 1: "+cover.mode+", PF "+fmt(cover.pf)+" and cover "+fmt(cover.cover)+" / month."],
+      ["Employer charges","PF = lower of wage × configured rate and configured cap. Compare the monthly wage with the configured ESI ceiling in paise (inclusive); otherwise use alternative cover. Operator year 1: "+cover.mode+", PF "+fmt(cover.pf)+" and cover "+fmt(cover.cover)+" / month."],
       ["Tyres & batteries","Tyres = distance × number of tyres × price / life km; batteries = replacement set price / life years."],
       ["Maintenance and permits","Opening vehicle value × annual maintenance % + separately entered annual insurance/road tax and monthly toll/other costs."],
       ["Quotation","Total cost + explicit cost markup + optional illustrative tax. Divide by distance for quote/km. Here: "+fmt(r.totalQuote)+" ÷ "+number(r.totalKm)+" km = "+fmt(r.quotePerKm)+"/km."],
       ["Scope limit","No asset replacements after useful life; no real wage compliance, actual tax determination, quote collection, payment processing or profit assertion. No asset interest-plus-principal double-counting. Users supply approved values."],
     ];
     $("formulas").innerHTML=formula.map(([title,detail])=>`<div class="formula"><strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`).join("");
-  }catch(e){latest=null;$("errors").textContent=e.message;$("errors").hidden=false;showResults(false);setButtons(false);}
+  }catch(e){latest=null;$("errors").textContent=e.message;$("errors").hidden=false;$("result-status").textContent="Estimate unavailable";showResults(false);setButtons(false);}
 }
 // Keep result panes synchronized without changing the calculation engine.
 function showResults(ready){
@@ -80,7 +81,7 @@ function showView(view,focus=false){
 }
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view,true)));
 function setButtons(enabled){for(const id of ["save","csv","print"])$(id).disabled=!enabled;}
-function readSaved(){try{const data=JSON.parse(localStorage.getItem(STORE)||"[]");return Array.isArray(data)?data:[];}catch{return [];}}
+function readSaved(){try{return parseHistory(localStorage.getItem(STORE));}catch{return [];}}
 function showHistory(){
   $("history").replaceChildren(new Option("Select a saved scenario",""),...saved.map((s,idx)=>new Option(s.name+" · "+new Date(s.date).toLocaleDateString("en-IN"),String(idx))));
   const list=$("history-list");
@@ -104,7 +105,7 @@ $("vehicle").addEventListener("change",()=>{clearNotice();reset($("vehicle").val
 $("reset").addEventListener("click",()=>{clearNotice();reset($("vehicle").value);});
 $("save").addEventListener("click",()=>{
   if(!latest)return;
-  const next=[{name:scenarioName(),type:$("vehicle").value,inputs:latest.a,date:new Date().toISOString()},...saved].slice(0,20);
+  const next=[{name:scenarioName(),type:$("vehicle").value,inputs:latest.a,date:new Date().toISOString()},...saved].slice(0,MAX_HISTORY);
   try{localStorage.setItem(STORE,JSON.stringify(next));saved=next;showHistory();$("storage-status").textContent="Scenario saved to this browser.";}
   catch{$("storage-status").textContent="Browser storage is unavailable. Export CSV instead.";}
 });

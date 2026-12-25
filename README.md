@@ -3,11 +3,11 @@
 This static HTML/CSS/JavaScript application illustrates tractor–trailer transport cost estimation. Presets for 20–24 MT and 30–35 MT are **fictional, independently chosen sample inputs**, not real client schedules, quotations, current market values, or statutory rates. The public tool is a generic planning model, not an approved commercial quotation engine.
 
 ## Run
-Use a static web server (e.g. `python3 -m http.server 8000`), then open `http://localhost:8000`. The browser loads `index.html`, `style.css`, and `script.js`, with calculations isolated in `engine.mjs`. No npm installation, server API, credentials or external data are needed.
+Use a static web server (e.g. `python3 -m http.server 8000`), then open `http://localhost:8000`. The browser loads `index.html`, `style.css`, and `script.js`, with calculations isolated in `engine.mjs` and browser-history parsing in `history.mjs`. No npm installation, server API, credentials or external data are needed.
 
 ## Test
 ```sh
-node --test engine.test.mjs
+node --test
 ```
 
 ## Explain the design
@@ -15,9 +15,9 @@ node --test engine.test.mjs
 - `validate` checks finite, nonnegative values, positive denominators, range constraints, two decimal places, and the vehicle-life constraint. It returns all invalid fields.
 - `calculate` accepts validated input, builds the yearly loan/asset schedule, computes individual cost components, and derives total cost, markup, illustrative tax and quote/km.
 - Capital purchase cost is tractor + trailer + accessories. Running cost uses depreciation and **loan interest only** (not principal) to avoid double-counting capital recovery. The reported repayment schedule shows principal separately.
-- Diesel usage = annual km / km per litre. Annual maintenance uses opening vehicle value × editable rate. Crew wages use daily wage × work days × headcount; configurable wage escalation, PF cap, ESI threshold and alternative cover are explicitly modeled.
-- All displayed INR and exported monetary amounts use two decimal places. Intermediate calculation keeps precision; totals are rounded at display/export.
-- Browser-only local storage keeps scenarios private to that browser. CSV includes assumptions and full component breakdown; formula-like text is escaped. The print view can be saved as PDF.
+- Diesel usage = annual km / km per litre. Annual maintenance uses opening vehicle value × editable rate. Crew wages use daily wage × work days × headcount; configurable wage escalation, PF cap, ESI threshold and alternative cover are explicitly modeled. Eligibility is compared in integer paise, while cost calculations use full intermediate precision. These are illustrative rules, not a payroll compliance engine.
+- All displayed INR and exported monetary amounts use two decimal places. Intermediate calculation keeps precision; totals are rounded at display/export. As a result, separately rounded amounts may differ from the rounded total by a few paise.
+- The latest 20 scenarios are stored only in this browser's localStorage (no IndexedDB or server database). The history parser validates and filters malformed records. CSV includes assumptions, full component breakdown and the financing/asset schedule; formula-like text is escaped. The print view can be saved as PDF.
 - The public demo's formulas are intentionally simplified and do not reproduce any internal reference model or statutory/contractual policy. Prior project versions are not a source of demo inputs. A real estimate requires independently verified cost data, policies, tax treatment and approvals.
 
 ## Future improvements

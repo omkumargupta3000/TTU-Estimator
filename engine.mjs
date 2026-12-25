@@ -3,9 +3,9 @@
 export const MODEL_VERSION = "demo-1";
 export const GROUPS = [
   ["Vehicle & contract", [
-    ["tractorCost","Tractor purchase price","₹",0,100000000,1],
-    ["trailerCost","Trailer purchase price","₹",0,100000000,1],
-    ["accessoriesCost","New accessories","₹",0,10000000,1],
+    ["tractorCost","Tractor purchase price","₹",0,100000000,0.01],
+    ["trailerCost","Trailer purchase price","₹",0,100000000,0.01],
+    ["accessoriesCost","New accessories","₹",0,10000000,0.01],
     ["vehicleAge","Existing vehicle age (0 = new)","years",0,30,1],
     ["lifeYears","Vehicle useful life","years",1,30,1],
     ["salvagePct","Residual value (% of original vehicle price)","%",0,100,0.01],
@@ -70,10 +70,12 @@ const fields = GROUPS.flatMap(([,items])=>items);
 const decimal = /^\d+(?:\.\d{1,2})?$/;
 export function validate(raw) {
   const values={},errors=[];
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)) return {values,errors:["Expected an estimate input object."]};
   for(const [key,label,,min,max,step] of fields) {
     const value=raw[key];
-    const valid=(typeof value==="number"||typeof value==="string") && decimal.test(String(value)) && Number.isFinite(Number(value));
-    const number=Number(value);
+    const numericType=typeof value==="number"||typeof value==="string";
+    const number=numericType?Number(value):NaN;
+    const valid=numericType&&decimal.test(String(value))&&Number.isFinite(number);
     if(!valid || number<min || number>max || (step===1&&!Number.isInteger(number))) {
       errors.push(`${label}: enter ${step===1?"a whole number":"a number (max 2 decimal places)"} from ${min} to ${max}.`);
     } else values[key]=number;
@@ -84,14 +86,18 @@ export function validate(raw) {
 }
 const sum=values=>values.reduce((a,b)=>a+b,0);
 export function loanPayment(principal,monthlyRate,months) {
+  if(!Number.isFinite(principal)||principal<0||!Number.isFinite(monthlyRate)||monthlyRate<0||!Number.isInteger(months)||months<1) throw new RangeError("Invalid loan inputs.");
   if(principal===0)return 0;
-  return monthlyRate===0?principal/months:principal*monthlyRate/(1-Math.pow(1+monthlyRate,-months));
+  // log1p/expm1 avoid subtraction of almost-equal numbers at tiny rates.
+  return monthlyRate===0?principal/months:principal*monthlyRate/(-Math.expm1(-months*Math.log1p(monthlyRate)));
 }
 // Cover uses an illustrative user-defined ceiling (inclusive), not a legal rule.
 // Employee deductions are excluded: this models the employer's outgo.
 export function workerCost(monthlyWage,assumptions) {
   const pf = Math.min(monthlyWage*assumptions.pfPct/100,assumptions.pfMonthlyCap);
-  const mode=monthlyWage<=assumptions.esiThreshold?"ESI assumption":"Alternative cover";
+  // The inclusive eligibility boundary is a rupee amount to two decimals;
+  // compare integer paise so floating-point drift can't change coverage.
+  const mode=Math.round(monthlyWage*100)<=Math.round(assumptions.esiThreshold*100)?"ESI assumption":"Alternative cover";
   const cover=mode==="ESI assumption"?monthlyWage*assumptions.esiPct/100:assumptions.ecAnnual/12;
   return {pf,cover,mode};
 }
@@ -112,7 +118,7 @@ export function calculate(raw) {
   const capitalCost=vehicleCost+a.accessoriesCost;
   const openingInvestment=openingVehicle+a.accessoriesCost;
   const principal=openingInvestment*a.loanPct/100;
-  const monthlyRate=Math.pow(1+a.interestPct/100,1/12)-1;
+  const monthlyRate=Math.expm1(Math.log1p(a.interestPct/100)/12);
   const months=a.contractYears*12;
   const payment=loanPayment(principal,monthlyRate,months);
   let loanBalance=principal,bookValue=openingVehicle;
@@ -123,7 +129,8 @@ export function calculate(raw) {
     let interest=0,principalPaid=0;
     for(let m=0;m<12;m++) {
       const i=loanBalance*monthlyRate;
-      const p=Math.min(loanBalance,Math.max(0,payment-i));
+      // Settle any sub-paise residual in the final month.
+      const p=y===a.contractYears-1&&m===11?loanBalance:Math.min(loanBalance,Math.max(0,payment-i));
       interest+=i;principalPaid+=p;loanBalance=Math.max(0,loanBalance-p);
     }
     const growth=Math.pow(1+a.wageGrowthPct/100,y);
@@ -167,7 +174,7 @@ export function buildCsv(name,type,a,result) {
   const money=v=>v.toFixed(2);
   const rows=[
     ["Public TTU Estimator — illustrative planning only"],["Scenario",name],["Vehicle class",type==="30"?"30–35 MT":"20–24 MT"],["Model",MODEL_VERSION],
-    ["Units","INR; displayed values rounded to 2 decimals"],["Editable assumptions","Value","Unit"],...fields.map(([k,label,unit])=>[label,a[k],unit]),
+    ["Units","INR; displayed values rounded to 2 decimals"],["Editable assumptions","Value","Unit"],...fields.map(([k,label,unit])=>[label,unit.startsWith("₹")?money(a[k]):a[k],unit]),
     [],["Component",...result.years.map(y=>"Year "+y.year),"Full contract"],...COMPONENTS.map(([k,label])=>[label,...result.years.map(y=>money(y.costs[k])),money(result.totals[k])]),
     ["Estimated cost",...result.years.map(y=>money(y.total)),money(result.totalCost)],
     ["Markup",...result.years.map(y=>money(y.markup)),money(result.totalMarkup)],
@@ -175,6 +182,18 @@ export function buildCsv(name,type,a,result) {
     ["Quote",...result.years.map(y=>money(y.quote)),money(result.totalQuote)],
     ["Distance (km)",...result.years.map(y=>y.annualKm),result.totalKm],
     ["Quote per km",...result.years.map(y=>money(y.quote/y.annualKm)),money(result.quotePerKm)],
+    [],["Capital and financing summary","INR"],
+    ["Purchase capital",money(result.capitalCost)],
+    ["Opening vehicle book value",money(result.openingVehicle)],
+    ["Opening investment including accessories",money(result.openingInvestment)],
+    ["Financed principal",money(result.principal)],
+    ["Scheduled monthly loan repayment",money(result.payment)],
+    ["Average cost per month",money(result.monthlyCost)],
+    ["Cost per km",money(result.costPerKm)],
+    [],["Financing and asset schedule (INR)"],
+    ["Year","Principal repaid","Loan interest","Closing loan balance","Closing vehicle book value"],
+    ...result.years.map(y=>[y.year,money(y.principalPaid),money(y.costs.interest),money(y.loanBalance),money(y.bookValue)]),
+    ["Contract totals / final balances",money(result.principal),money(result.totals.interest),money(result.years.at(-1).loanBalance),money(result.years.at(-1).bookValue)],
   ];
   return rows.map(r=>r.map(quoteCsvCell).join(",")).join("\r\n");
 }
