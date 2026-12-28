@@ -109,7 +109,8 @@ th:first-child,td:first-child {text-align:left;position:sticky;left:0;background
 tbody tr:nth-child(odd) {background:#fff}
 tbody tr:nth-child(even) {background:#f8fafc}
 #yearTable tr:last-child {background:#e9f0f7;font-weight:700}
-tbody tr:last-child td {border-bottom:0}
+tbody th[scope="row"] {font-size:inherit;font-weight:inherit;color:inherit}
+tbody tr:last-child td,tbody tr:last-child th {border-bottom:0}
 .finance-data {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:5px 16px 15px;gap:0 25px}
 .data-line {display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #e5e9ef;font-size:12px}
 .data-line strong {font-variant-numeric:tabular-nums;white-space:nowrap}

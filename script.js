@@ -1,5 +1,5 @@
 import {GROUPS,MODEL_VERSION,COMPONENTS,samplePreset,validate,calculate,buildCsv,workerCost} from "./engine.mjs";
-import {MAX_HISTORY,parseHistory} from "./history.mjs";
+import {parseHistory,prependScenario} from "./history.mjs";
 const $=id=>document.getElementById(id);
 const rupees=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=v=>rupees.format(v);
@@ -9,8 +9,15 @@ const STORE="ttu-public-demo-"+MODEL_VERSION;
 let latest=null;
 let saved=[];
 function moneyLine(label,value){return `<div class="data-line"><span>${esc(label)}</span><strong>${fmt(value)}</strong></div>`;}
-function row(values,cells="td"){return "<tr>"+values.map(v=>`<${cells}>${esc(v)}</${cells}>`).join("")+"</tr>";}
-function setTable(id,headers,rows){$(id).innerHTML="<thead>"+row(headers,"th")+"</thead><tbody>"+rows.map(r=>row(r)).join("")+"</tbody>";}
+function row(values,header=false) {
+  return "<tr>"+values.map((value,index)=>{
+    const cell=esc(value);
+    if(header)return `<th scope="col">${cell}</th>`;
+    if(index===0)return `<th scope="row">${cell}</th>`;
+    return `<td>${cell}</td>`;
+  }).join("")+"</tr>";
+}
+function setTable(id,headers,rows){$(id).innerHTML="<thead>"+row(headers,true)+"</thead><tbody>"+rows.map(r=>row(r)).join("")+"</tbody>";}
 function initializeFields(){
   $("inputs").innerHTML=GROUPS.map(([title,items],idx)=>`<details class="panel" ${idx===0?"open":""}><summary>${esc(title)}</summary><div class="field-grid">${items.map(([key,label,unit,min,max,step])=>`<div class="field-row"><label for="${key}">${esc(label)}</label><div class="number-field"><input id="${key}" name="${key}" type="number" min="${min}" max="${max}" step="${step}" inputmode="decimal" aria-describedby="${key}-unit" required><span class="unit" id="${key}-unit">${esc(unit)}</span></div></div>`).join("")}</div></details>`).join("");
 }
@@ -105,8 +112,14 @@ $("vehicle").addEventListener("change",()=>{clearNotice();reset($("vehicle").val
 $("reset").addEventListener("click",()=>{clearNotice();reset($("vehicle").value);});
 $("save").addEventListener("click",()=>{
   if(!latest)return;
-  const next=[{name:scenarioName(),type:$("vehicle").value,inputs:latest.a,date:new Date().toISOString()},...saved].slice(0,MAX_HISTORY);
-  try{localStorage.setItem(STORE,JSON.stringify(next));saved=next;showHistory();$("storage-status").textContent="Scenario saved to this browser.";}
+  try {
+    const record={name:scenarioName(),type:$("vehicle").value,inputs:latest.a,date:new Date().toISOString()};
+    const next=prependScenario(record,localStorage.getItem(STORE));
+    localStorage.setItem(STORE,JSON.stringify(next));
+    saved=next;
+    showHistory();
+    $("storage-status").textContent="Scenario saved to this browser.";
+  }
   catch{$("storage-status").textContent="Browser storage is unavailable. Export CSV instead.";}
 });
 $("load").addEventListener("click",()=>{
@@ -131,5 +144,13 @@ $("print").addEventListener("click",()=>{
   $("view-title").textContent="Contract estimate";
   window.addEventListener("afterprint",()=>{details.forEach((d,i)=>d.open=states[i]);$("view-title").textContent=viewLabels[previous];},{once:true});
   window.print();
+});
+// Keep a background tab from offering outdated scenario indexes.
+// The open estimate is deliberately untouched.
+window.addEventListener("storage",event=>{
+  if(event.key===STORE||event.key===null){
+    saved=readSaved();
+    showHistory();
+  }
 });
 initializeFields();saved=readSaved();showHistory();reset("20");

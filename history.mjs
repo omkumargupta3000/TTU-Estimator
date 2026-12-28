@@ -25,3 +25,11 @@ export function parseHistory(text) {
     return [];
   }
 }
+
+// Re-read storage immediately before saving, instead of writing a stale
+// in-memory list when another tab has saved a scenario in the meantime.
+export function prependScenario(record, storedText) {
+  const scenario = normalizeScenario(record);
+  if (!scenario) throw new TypeError("Invalid saved scenario.");
+  return [scenario, ...parseHistory(storedText)].slice(0, MAX_HISTORY);
+}
