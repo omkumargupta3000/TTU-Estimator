@@ -1,5 +1,6 @@
 import {GROUPS,MODEL_VERSION,COMPONENTS,samplePreset,validate,calculate,buildCsv,workerCost} from "./engine.mjs";
 import {parseHistory,prependScenario} from "./history.mjs";
+import {MODULES,categoryBreakdown,moduleBreakdown,sumCosts} from "./dashboard.mjs";
 const $=id=>document.getElementById(id);
 const rupees=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=v=>rupees.format(v);
@@ -19,10 +20,53 @@ function row(values,header=false) {
 }
 function setTable(id,headers,rows){$(id).innerHTML="<thead>"+row(headers,true)+"</thead><tbody>"+rows.map(r=>row(r)).join("")+"</tbody>";}
 function initializeFields(){
-  $("inputs").innerHTML=GROUPS.map(([title,items],idx)=>`<details class="panel" ${idx===0?"open":""}><summary>${esc(title)}</summary><div class="field-grid">${items.map(([key,label,unit,min,max,step])=>`<div class="field-row"><label for="${key}">${esc(label)}</label><div class="number-field"><input id="${key}" name="${key}" type="number" min="${min}" max="${max}" step="${step}" inputmode="decimal" aria-describedby="${key}-unit" required><span class="unit" id="${key}-unit">${esc(unit)}</span></div></div>`).join("")}</div></details>`).join("");
+  $("inputs").innerHTML=MODULES.map(m=>'<details class="panel" data-module="'+m.id+'" open><summary>'+esc(m.title)+'</summary><div class="field-grid">'+m.fields.map(([key,label,unit,min,max,step])=>'<div class="field-row" data-field="'+key+'"><label for="'+key+'">'+esc(label)+'</label><div class="number-field"><input id="'+key+'" name="'+key+'" type="number" min="'+min+'" max="'+max+'" step="'+step+'" inputmode="decimal" aria-describedby="'+key+'-unit" required><span class="unit" id="'+key+'-unit">'+esc(unit)+'</span></div></div>').join("")+'</div></details>').join("");
+  $("module-links").innerHTML=MODULES.filter(m=>m.id!=="quotation").map(m=>'<button class="module-link" type="button" data-view="'+m.id+'"><span aria-hidden="true">'+m.icon+'</span><div><strong>'+esc(m.title)+'</strong><small>'+esc(m.caption)+'</small></div><b aria-hidden="true">›</b></button>').join("");
 }
 const inputs=()=>Object.fromEntries(GROUPS.flatMap(([,items])=>items.map(([key])=>[key,$(key).value])));
-function reset(type){const values=samplePreset(type);for(const [key,value] of Object.entries(values))$(key).value=value;render();}
+const DEFAULT_STORE=STORE+"-defaults", THEME_STORE=STORE+"-theme";
+function activeDefaults(type){try{const records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}");const check=validate(records[type]);if(!check.errors.length)return check.values;}catch{}return samplePreset(type);}
+function reset(type, useCustom=true){const values=useCustom?activeDefaults(type):samplePreset(type);for(const [key,value] of Object.entries(values))$(key).value=value;render();}
+function updateProject(){ $("active-project").textContent=scenarioName();$("dashboard-name").textContent=scenarioName();$("active-vehicle").textContent=$("vehicle").selectedOptions[0].textContent; }
+const percentage=(value,total)=>total?100*value/total:0;
+function chartBar(label,value,total,color,amount=value){
+  const share=percentage(value,total);
+  return '<div class="chart-row"><div><span>'+esc(label)+'</span><strong>'+fmt(amount)+' <small> · '+share.toFixed(1)+'%</small></strong></div><div class="track" role="meter" aria-label="'+esc(label)+'" aria-valuenow="'+share.toFixed(1)+'" aria-valuemin="0" aria-valuemax="100"><span style="background:'+color+';width:'+share+'%"></span></div></div>';
+}
+function renderDashboard(a,r){
+  updateProject();
+  $("dashboard-meta").textContent=$("vehicle").selectedOptions[0].textContent+" · "+a.contractYears+" years · "+number(a.kmMonth)+" km/month · Fictional inputs";
+  const items=[["Purchase capital",r.capitalCost,"Tractor, trailer & accessories"],["Average monthly cost",r.monthlyCost,"Cost before markup/tax"],["Average annual cost",r.totalCost/a.contractYears,"Cost before markup/tax"],["Contract cost",r.totalCost,a.contractYears+"-year estimate"],["Total quotation",r.totalQuote,"With markup and illustrative tax"],["Quoted rate / km",r.quotePerKm,number(r.totalKm)+" contract km"]];
+  $("dashboard-kpis").innerHTML=items.map(([l,v,n],i)=>'<article class="dash-kpi" style="--accent:'+["#f47820","#0da6e0","#9775ea","#1fb97a","#eaaa35","#e8534a"][i]+'"><span>'+esc(l)+'</span><strong>'+fmt(v)+'</strong><small>'+esc(n)+'</small></article>').join("");
+  const categories=categoryBreakdown(r);
+  $("dashboard-bars").innerHTML=categories.map(c=>chartBar(c.label,c.value,r.totalCost,c.color,c.value/a.contractYears)).join("");
+  let angle=0;const stops=categories.filter(c=>c.value>0).map(c=>{const start=angle;angle+=percentage(c.value,r.totalCost);return c.color+" "+start+"% "+angle+"%";});
+  $("cost-chart").innerHTML='<div class="donut" role="img" aria-label="Cost distribution chart; amounts listed in the legend" style="--chart:'+(stops.length?'conic-gradient('+stops.join(",")+')':'var(--border)')+'"><div><span>Contract cost</span><strong>'+fmt(r.totalCost)+'</strong><small>'+a.contractYears+' years</small></div></div>';
+  $("cost-legend").innerHTML=categories.map(c=>'<div class="legend-item"><span class="legend-dot" style="--color:'+c.color+'"></span><span>'+esc(c.label)+'</span><strong>'+percentage(c.value,r.totalCost).toFixed(1)+'%</strong></div>').join("");
+  const max=Math.max(1,...r.years.flatMap(y=>[y.total,y.quote]));
+  $("year-chart").innerHTML='<div class="chart-key"><span><i class="cost-swatch"></i>Estimated cost</span><span><i class="quote-swatch"></i>Quotation</span></div><div class="year-columns" style="--columns:'+r.years.length+'">'+r.years.map(y=>'<div class="year-column" aria-label="Year '+y.year+' cost '+fmt(y.total)+' quotation '+fmt(y.quote)+'"><div class="year-bars"><div class="column-bar cost-bar" title="'+fmt(y.total)+'" style="--height:'+percentage(y.total,max)+'%"></div><div class="column-bar quote-bar" title="'+fmt(y.quote)+'" style="--height:'+percentage(y.quote,max)+'%"></div></div><span>Y'+y.year+'</span></div>').join("")+'</div>';
+  setTable("dashboardYearTable",["Year","Distance (km)","Estimated cost","Quotation","Quote/km"],r.years.map(y=>["Year "+y.year,number(y.annualKm),fmt(y.total),fmt(y.quote),fmt(y.quote/y.annualKm)]).concat([["Total",number(r.totalKm),fmt(r.totalCost),fmt(r.totalQuote),fmt(r.quotePerKm)]]));
+  $("rate-card").innerHTML=[["Monthly cost",r.monthlyCost],["Annual cost (average)",r.totalCost/a.contractYears],["Cost per km",r.costPerKm],["Cost markup",r.totalMarkup],["Illustrative tax",r.totalTax],["Quoted rate per km",r.quotePerKm]].map(([l,v])=>moneyLine(l,v)).join("");
+}
+function renderModule(){
+  const m=MODULES.find(value=>value.id===currentView);
+  $("module-detail").hidden=!latest||!m;
+  if(!latest||!m)return;
+  const {a,r}=latest;
+  $("module-result-title").textContent=m.title+" · cost projection";
+  if(m.id==="quotation"){
+    $("module-result").innerHTML=[["Base contract cost",r.totalCost],["Cost markup",r.totalMarkup],["Illustrative tax",r.totalTax],["Final quotation",r.totalQuote],["Quote per km",r.quotePerKm]].map(([l,v])=>moneyLine(l,v)).join("");
+    return;
+  }
+  if(m.id==="vintage"){
+    const fresh=calculate({...a,vehicleAge:0});
+    $("module-result").innerHTML=[["Original purchase capital",r.capitalCost],["Opening vehicle book value",r.openingVehicle],["Closing vehicle book value",r.years.at(-1).bookValue],["Used-vehicle quotation per km",r.quotePerKm],["New-vehicle comparison per km",fresh.quotePerKm]].map(([l,v])=>moneyLine(l,v)).join("")+'<p class="section-note">Set existing vehicle age above zero to compare with a new vehicle using the same other assumptions. This is not a market valuation.</p>';
+    return;
+  }
+  const total=sumCosts(r.totals,m.costs),years=moduleBreakdown(m,r),max=Math.max(1,...years.map(y=>y.value));
+  $("module-result").innerHTML=(m.id==="ttu"?[["Purchase capital",r.capitalCost],["Opening investment",r.openingInvestment],["Loan principal",r.principal],["Monthly repayment",r.payment]].map(([l,v])=>moneyLine(l,v)).join(""):"")+[["Contract component cost",total],["Monthly component cost",total/(a.contractYears*12)],["Component cost per km",total/r.totalKm]].map(([l,v])=>moneyLine(l,v)).join("")+'<div class="module-chart">'+years.map(y=>chartBar("Year "+y.year,y.value,max,"#0da6e0")).join("")+'</div>';
+}
+
 function render(){
   const {values:a,errors}=validate(inputs());
   if(errors.length){
@@ -30,7 +74,7 @@ function render(){
   }
   $("errors").hidden=true;
   try {
-    const r=calculate(a);latest={a,r};showResults(true);$("result-status").textContent="Estimate ready";setButtons(true);
+    const r=calculate(a);latest={a,r};showResults(true);renderDashboard(a,r);renderModule();$("result-status").textContent="Estimate ready";setButtons(true);
     $("summary-period").textContent=a.contractYears+" years";
     $("summary-distance").textContent=number(r.totalKm)+" km";
     $("kpis").innerHTML=[["Purchase capital",r.capitalCost],["Contract cost",r.totalCost],["Full quotation",r.totalQuote],["Quoted rate / km",r.quotePerKm]].map(([label,val])=>`<article class="kpi"><span>${label}</span><strong>${fmt(val)}</strong></article>`).join("");
@@ -67,27 +111,51 @@ function render(){
 // Keep result panes synchronized without changing the calculation engine.
 function showResults(ready){
   $("result-status").classList.toggle("status-error",!ready);
-  for(const id of ["output","reports-body","method-body"])$(id).hidden=!ready;
-  for(const id of ["reports-unavailable","method-unavailable"])$(id).hidden=ready;
+  for(const id of ["output","reports-body","method-body","dashboard-body"])$(id).hidden=!ready;
+  for(const id of ["reports-unavailable","method-unavailable","dashboard-unavailable"])$(id).hidden=ready;
+  if(!ready)$("module-detail").hidden=true;
 }
-const viewLabels={estimate:"Estimate builder",history:"Saved scenarios",reports:"Cost report",method:"Calculation guide"};
-let currentView="estimate";
-function showView(view,focus=false){
+const viewLabels={dashboard:"Main Dashboard",estimate:"All assumptions",history:"Projects",reports:"Reports",method:"Formula Viewer",...Object.fromEntries(MODULES.map(m=>[m.id,m.title]))};
+let currentView="dashboard";
+function showFields(){
+  const m=MODULES.find(v=>v.id===currentView),q=$("search").value.trim().toLowerCase();
+  $("assumption-title").textContent=m?m.title+" assumptions":"All cost assumptions";
+  $("assumption-caption").textContent=m?m.caption+". The estimate recalculates as you type.":"Edit any assumption below. The estimate recalculates as you type.";
+  let count=0;
+  for(const panel of document.querySelectorAll("[data-module]")){
+    const matchesSection=!m||panel.dataset.module===m.id;
+    let matches=0;
+    for(const row of panel.querySelectorAll("[data-field]")){
+      const match=matchesSection&&(!q||(row.textContent+" "+row.dataset.field+" "+panel.querySelector("summary").textContent).toLowerCase().includes(q));row.hidden=!match;if(match)matches++;
+    }
+    panel.hidden=!matches;
+    if(q&&matches)panel.open=true;
+    count+=matches;
+  }
+  $("search-status").textContent=q?count+" matching inputs":"";
+}
+function showView(view,focus=false,keepSearch=false){
   if(!Object.hasOwn(viewLabels,view))return;
   currentView=view;
-  document.querySelectorAll("[data-view-panel]").forEach(panel=>panel.hidden=panel.dataset.viewPanel!==view);
+  if(!keepSearch)$("search").value="";
+  const module=MODULES.some(m=>m.id===view);
+  document.querySelectorAll("[data-view-panel]").forEach(panel=>panel.hidden=panel.dataset.viewPanel!==(module?"estimate":view));
   document.querySelectorAll(".primary-nav [data-view]").forEach(button=>{
     const active=button.dataset.view===view;
     button.classList.toggle("active",active);
     if(active)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
   });
-  $("view-title").textContent=viewLabels[view];
-  $("view-label").textContent=viewLabels[view];
+  $("view-title").textContent=viewLabels[view];$("view-label").textContent=viewLabels[view];
+  if(module||view==="estimate"){showFields();renderModule();}
+  if(view!=="estimate"&&!module)$("module-detail").hidden=true;
+  $("sidebar").classList.remove("mobile-open");$("menu").setAttribute("aria-expanded","false");
   window.scrollTo({top:0,behavior:"instant"});
   if(focus){$("view-title").tabIndex=-1;$("view-title").focus({preventScroll:true});}
 }
-document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view,true)));
-function setButtons(enabled){for(const id of ["save","csv","print"])$(id).disabled=!enabled;}
+document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)showView(button.dataset.view,true);});
+$("menu").addEventListener("click",()=>{$("menu").setAttribute("aria-expanded",$("sidebar").classList.toggle("mobile-open"));});
+$("search").addEventListener("input",()=>{if(currentView!=="estimate")showView("estimate",false,true);else showFields();});
+function setButtons(enabled){for(const id of ["save","csv","print","print-section","set-defaults"])$(id).disabled=!enabled;}
 function readSaved(){try{return parseHistory(localStorage.getItem(STORE));}catch{return [];}}
 function showHistory(){
   $("history").replaceChildren(new Option("Select a saved scenario",""),...saved.map((s,idx)=>new Option(s.name+" · "+new Date(s.date).toLocaleDateString("en-IN"),String(idx))));
@@ -107,9 +175,24 @@ function showHistory(){
 function scenarioName(){return $("scenario").value.trim().slice(0,80)||"Sample contract";}
 function clearNotice(){$("storage-status").textContent="";}
 $("inputs").addEventListener("input",()=>{clearNotice();render();});
-$("scenario").addEventListener("input",clearNotice);
+$("scenario").addEventListener("input",()=>{clearNotice();updateProject();});
 $("vehicle").addEventListener("change",()=>{clearNotice();reset($("vehicle").value);});
 $("reset").addEventListener("click",()=>{clearNotice();reset($("vehicle").value);});
+$("new").addEventListener("click",()=>{$("scenario").value="New TTU project";reset($("vehicle").value);showView("ttu");clearNotice();});
+$("set-defaults").addEventListener("click",()=>{
+  if(!latest)return;try{let records={};try{records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}")||{};}catch{}if(typeof records!=="object"||Array.isArray(records))records={};records[$("vehicle").value]=latest.a;localStorage.setItem(DEFAULT_STORE,JSON.stringify(records));$("storage-status").textContent="Defaults saved for this vehicle preset in this browser.";}catch{$("storage-status").textContent="Browser storage is unavailable.";}
+});
+$("clear-defaults").addEventListener("click",()=>{
+  try{let records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}")||{};delete records[$("vehicle").value];localStorage.setItem(DEFAULT_STORE,JSON.stringify(records));}catch{}reset($("vehicle").value,false);$("storage-status").textContent="Original fictional sample values restored.";
+});
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  $("theme").textContent=theme==="dark"?"☀ Light mode":"☾ Dark mode";
+  $("theme").setAttribute("aria-pressed",String(theme==="dark"));
+  try{localStorage.setItem(THEME_STORE,theme);}catch{}
+}
+try{setTheme(localStorage.getItem(THEME_STORE)==="light"?"light":"dark");}catch{setTheme("dark");}
+$("theme").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
 $("save").addEventListener("click",()=>{
   if(!latest)return;
   try {
@@ -135,16 +218,17 @@ $("csv").addEventListener("click",()=>{
   const url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="ttu-estimate.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
-$("print").addEventListener("click",()=>{
+function printReport(full){
   if(!latest)return;
-  // Expand all assumption groups for a complete print report, then restore.
-  const details=[...document.querySelectorAll("details")],states=details.map(d=>d.open);
-  details.forEach(d=>d.open=true);
+  const details=[...document.querySelectorAll("details")],states=details.map(d=>d.open),rows=[...document.querySelectorAll("[data-field]")],rowStates=rows.map(r=>r.hidden),groups=[...document.querySelectorAll("[data-module]")],groupStates=groups.map(g=>g.hidden);
   const previous=currentView;
-  $("view-title").textContent="Contract estimate";
-  window.addEventListener("afterprint",()=>{details.forEach((d,i)=>d.open=states[i]);$("view-title").textContent=viewLabels[previous];},{once:true});
+  if(full){details.forEach(d=>d.open=true);rows.forEach(r=>r.hidden=false);groups.forEach(g=>g.hidden=false);document.body.dataset.print="full";$("view-title").textContent=scenarioName()+" · Contract estimate";}
+  else{document.body.dataset.print="section";details.forEach(d=>{if(!d.hidden)d.open=true;});}
+  window.addEventListener("afterprint",()=>{delete document.body.dataset.print;details.forEach((d,i)=>d.open=states[i]);rows.forEach((r,i)=>r.hidden=rowStates[i]);groups.forEach((g,i)=>g.hidden=groupStates[i]);$("view-title").textContent=viewLabels[previous];},{once:true});
   window.print();
-});
+}
+$("print").addEventListener("click",()=>printReport(true));
+$("print-section").addEventListener("click",()=>printReport(false));
 // Keep a background tab from offering outdated scenario indexes.
 // The open estimate is deliberately untouched.
 window.addEventListener("storage",event=>{
@@ -153,4 +237,4 @@ window.addEventListener("storage",event=>{
     showHistory();
   }
 });
-initializeFields();saved=readSaved();showHistory();reset("20");
+initializeFields();saved=readSaved();showHistory();reset("20");showView("dashboard");

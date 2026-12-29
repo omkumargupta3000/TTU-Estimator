@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,45 +12,75 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h12v12H2zM14 10h4l4 4v3h-8M5 17v1a2 2 0 1 0 4 0v-1m8 0v1a2 2 0 1 0 4 0v-1"/></svg></span><div><strong>TTU Estimator</strong><small>Transport cost planning</small></div></div>
-  <div class="top-meta"><span>Public demonstration</span><span class="meta-divider"></span><span>INR · Model 1.0</span></div>
+  <div class="top-meta"><span>Public demonstration</span><button id="theme" type="button" class="theme-toggle" aria-pressed="true">☀ Light mode</button><button id="menu" type="button" class="theme-toggle" aria-expanded="false" aria-controls="sidebar">☰ Modules</button></div>
 </header>
 <div class="app">
-  <aside class="sidebar" aria-label="Application navigation">
-    <div class="nav-label">WORKSPACE</div>
+  <aside id="sidebar" class="sidebar" aria-label="Application navigation">
+    <div class="active-project"><span>ACTIVE PROJECT</span><strong id="active-project">Sample contract</strong><small id="active-vehicle">20–24 MT example</small></div>
     <nav class="primary-nav" aria-label="Estimator sections">
-      <button type="button" data-view="estimate" class="active" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2m-8 4h2m4 0h2"/></svg>Estimate builder</button>
-      <button type="button" data-view="history"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9h16M9 5V3m6 2V3M8 13h8m-8 3h6"/></svg>Saved scenarios</button>
-      <div class="nav-label inner">REPORTS</div>
-      <button type="button" data-view="reports"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M9 17v-5m5 5V7m5 10v-8"/></svg>Cost report</button>
-      <button type="button" data-view="method"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8m-8 4h5"/></svg>Calculation guide</button>
+      <div class="nav-label">OVERVIEW</div>
+      <button type="button" data-view="dashboard" class="active" aria-current="page"><span class="nav-icon" aria-hidden="true">▥</span>Main Dashboard</button>
+      <button type="button" data-view="ttu"><span class="nav-icon" aria-hidden="true">↔</span>TTU Dashboard</button>
+      <button type="button" data-view="estimate"><span class="nav-icon" aria-hidden="true">▤</span>All assumptions</button>
+      <div class="nav-label inner">COST COMPONENTS</div>
+      <button type="button" data-view="labour"><span class="nav-icon" aria-hidden="true">♙</span>Labour / Wages</button>
+      <button type="button" data-view="fuel"><span class="nav-icon" aria-hidden="true">◉</span>Fuel</button>
+      <button type="button" data-view="tyre"><span class="nav-icon" aria-hidden="true">◎</span>Tyre &amp; Battery</button>
+      <button type="button" data-view="maintenance"><span class="nav-icon" aria-hidden="true">⚙</span>Maintenance</button>
+      <button type="button" data-view="insurance"><span class="nav-icon" aria-hidden="true">◇</span>Insurance</button>
+      <button type="button" data-view="tax"><span class="nav-icon" aria-hidden="true">▣</span>Road Tax &amp; Permit</button>
+      <button type="button" data-view="accessories"><span class="nav-icon" aria-hidden="true">+</span>Accessories</button>
+      <div class="nav-label inner">USED VEHICLE</div>
+      <button type="button" data-view="vintage"><span class="nav-icon" aria-hidden="true">◷</span>Vintage TTU Dashboard</button>
+      <div class="nav-label inner">TOOLS</div>
+      <button type="button" data-view="quotation"><span class="nav-icon" aria-hidden="true">₹</span>Quotation</button>
+      <button type="button" data-view="method"><span class="nav-icon" aria-hidden="true">&lt;/&gt;</span>Formula Viewer</button>
+      <button type="button" data-view="reports"><span class="nav-icon" aria-hidden="true">▧</span>Reports</button>
+      <button type="button" data-view="history"><span class="nav-icon" aria-hidden="true">▱</span>Projects</button>
     </nav>
-    <div class="sidebar-foot"><strong>TTU Estimator</strong><small>Browser-based planning model<br>Sample data only</small></div>
+    <div class="sidebar-foot"><strong>TTU Estimator</strong><small>Local planning workspace · Sample data only</small></div>
   </aside>
   <main class="workspace">
     <div class="workspace-head">
-      <div><div class="breadcrumb">Workspace / <span id="view-label">Estimate builder</span></div><h1 id="view-title">Estimate builder</h1></div>
-      <div class="actions"><button id="save" type="button" class="primary">Save scenario</button><button id="csv" type="button" class="secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>CSV</button><button id="print" type="button" class="secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7z"/></svg>Print / PDF</button></div>
+      <div><div class="breadcrumb">Workspace / <span id="view-label">Main Dashboard</span></div><h1 id="view-title">Main Dashboard</h1></div>
+      <div class="actions"><label class="search-input"><span class="sr-only">Search inputs</span><input id="search" type="search" placeholder="Search inputs…"></label><button id="new" type="button" class="secondary">+ New</button><button id="save" type="button" class="primary">Save scenario</button><button id="csv" type="button" class="secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>CSV</button><button id="print" type="button" class="secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7z"/></svg>Full report / PDF</button><button id="print-section" type="button" class="secondary">Print section</button></div>
     </div>
     <aside class="disclaimer"><strong>Demo data only.</strong> Presets are fictional, not market quotes, statutory rates or approved company figures. Verify your own inputs before relying on a calculation. No client data is used or sent anywhere.</aside>
     <p id="storage-status" class="notice" role="status"></p>
-    <section data-view-panel="estimate" aria-label="Estimate builder">
+    <section data-view-panel="dashboard" aria-label="Main Dashboard">
+      <div id="dashboard-body">
+        <div class="dashboard-heading"><div><h2 id="dashboard-name">Sample contract</h2><p id="dashboard-meta" class="section-note"></p></div><button type="button" class="primary" data-view="ttu">Edit vehicle &amp; contract →</button></div>
+        <div id="dashboard-kpis" class="dashboard-kpis"></div>
+        <div class="dashboard-grid">
+          <section class="panel dashboard-panel"><div class="panel-title"><h2>Annual cost breakdown</h2><span class="subtext">Average per year</span></div><div id="dashboard-bars" class="dashboard-bars"></div></section>
+          <section class="panel dashboard-panel"><div class="panel-title"><h2>Cost distribution</h2><span class="subtext">Full contract</span></div><div id="cost-chart" class="cost-chart"></div><div id="cost-legend" class="cost-legend"></div></section>
+        </div>
+        <section class="panel dashboard-panel"><div class="panel-title"><h2>Contract cost projection</h2><span class="subtext">Estimated cost vs quotation</span></div><div id="year-chart" class="year-chart"></div><div class="table-scroll"><table id="dashboardYearTable"></table></div></section>
+        <div class="dashboard-grid bottom-grid">
+          <section class="panel dashboard-panel"><div class="panel-title"><h2>Rate card</h2></div><div id="rate-card" class="panel-content"></div></section>
+          <section class="panel dashboard-panel"><div class="panel-title"><h2>Explore cost modules</h2></div><div id="module-links" class="module-links"></div></section>
+        </div>
+      </div>
+      <div id="dashboard-unavailable" class="panel empty-state" hidden><h2>Check the assumptions first</h2><p>Correct the invalid values to generate the dashboard.</p><button type="button" data-view="estimate" class="primary">Review assumptions</button></div>
+    </section>
+    <section data-view-panel="estimate" aria-label="Estimate builder" hidden>
       <div class="panel setup">
         <div><label for="scenario">Scenario name</label><input id="scenario" maxlength="80" value="Sample contract" aria-describedby="scenario-note"><small id="scenario-note" class="field-help">Use a generic label, not client details.</small></div>
         <div><label for="vehicle">Vehicle preset</label><select id="vehicle"><option value="20">20–24 MT example</option><option value="30">30–35 MT example</option></select><small class="field-help">Select a fictional starting scenario.</small></div>
-        <button id="reset" type="button" class="secondary">Reset values</button>
+        <div class="default-actions"><button id="reset" type="button" class="secondary">Reset values</button><button id="set-defaults" type="button" class="secondary">Save as defaults</button><button id="clear-defaults" type="button" class="secondary">Restore sample defaults</button></div>
       </div>
       <div class="layout">
         <section class="assumptions">
-          <div class="section-head"><div><h2>Cost assumptions</h2><p class="section-note">Adjust the four groups below. The estimate recalculates as you type.</p></div></div>
+          <div class="section-head"><div><h2 id="assumption-title">Cost assumptions</h2><p id="assumption-caption" class="section-note">Adjust the assumptions below. The estimate recalculates as you type.</p><p id="search-status" class="section-note" role="status"></p></div></div>
           <p id="errors" class="error" role="alert" hidden></p>
-          <form id="inputs" novalidate></form>
+          <form id="inputs" novalidate></form><section class="panel module-detail" id="module-detail" hidden><div class="panel-title"><h2 id="module-result-title">Component cost projection</h2><span class="subtext">Illustrative estimate</span></div><div id="module-result" class="panel-content"></div></section>
         </section>
         <aside class="summary panel" aria-label="Live estimate">
           <div class="summary-head"><h2>Estimate summary</h2><span id="result-status" role="status">Calculating…</span></div>
           <div id="output" aria-live="polite">
             <div id="kpis" class="kpis"></div>
             <div class="summary-meta"><span id="summary-period"></span><span id="summary-distance"></span></div>
-            <button type="button" class="report-link" data-view="reports">View detailed cost report <span aria-hidden="true">→</span></button>
+            <button type="button" class="report-link" data-view="dashboard">Main Dashboard <span aria-hidden="true">→</span></button><button type="button" class="report-link" data-view="reports">View detailed cost report <span aria-hidden="true">→</span></button>
           </div>
           <p class="section-note">All amounts in INR; two decimal places for display and export. Rounded report rows may differ slightly from full-precision totals.</p>
         </aside>
