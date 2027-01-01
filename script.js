@@ -36,6 +36,7 @@ function chartBar(label,value,total,color,amount=value){
 function renderDashboard(a,r){
   updateProject();
   $("dashboard-meta").textContent=$("vehicle").selectedOptions[0].textContent+" · "+a.contractYears+" years · "+number(a.kmMonth)+" km/month · Fictional inputs";
+  const initial=$("dashboard-kpis").getAttribute("aria-busy")==="true";$("dashboard-kpis").setAttribute("aria-busy","false");$("dashboard-kpis").classList.toggle("ready-handoff",initial);
   const items=[["Purchase capital",r.capitalCost,"Tractor, trailer & accessories"],["Average monthly cost",r.monthlyCost,"Cost before markup/tax"],["Average annual cost",r.totalCost/a.contractYears,"Cost before markup/tax"],["Contract cost",r.totalCost,a.contractYears+"-year estimate"],["Total quotation",r.totalQuote,"With markup and illustrative tax"],["Quoted rate / km",r.quotePerKm,number(r.totalKm)+" contract km"]];
   $("dashboard-kpis").innerHTML=items.map(([l,v,n],i)=>'<article class="dash-kpi" style="--accent:'+["#f47820","#0da6e0","#9775ea","#1fb97a","#eaaa35","#e8534a"][i]+'"><span>'+esc(l)+'</span><strong>'+fmt(v)+'</strong><small>'+esc(n)+'</small></article>').join("");
   const categories=categoryBreakdown(r);
@@ -110,7 +111,7 @@ function render(){
 }
 // Keep result panes synchronized without changing the calculation engine.
 function showResults(ready){
-  $("result-status").classList.toggle("status-error",!ready);
+  $("result-status").classList.toggle("status-error",!ready);if(!ready)$("dashboard-kpis").setAttribute("aria-busy","false");
   for(const id of ["output","reports-body","method-body","dashboard-body"])$(id).hidden=!ready;
   for(const id of ["reports-unavailable","method-unavailable","dashboard-unavailable"])$(id).hidden=ready;
   if(!ready)$("module-detail").hidden=true;
@@ -148,12 +149,33 @@ function showView(view,focus=false,keepSearch=false){
   $("view-title").textContent=viewLabels[view];$("view-label").textContent=viewLabels[view];
   if(module||view==="estimate"){showFields();renderModule();}
   if(view!=="estimate"&&!module)$("module-detail").hidden=true;
-  $("sidebar").classList.remove("mobile-open");$("menu").setAttribute("aria-expanded","false");
+  closeModules();positionPill();
   window.scrollTo({top:0,behavior:"instant"});
   if(focus){$("view-title").tabIndex=-1;$("view-title").focus({preventScroll:true});}
 }
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)showView(button.dataset.view,true);});
-$("menu").addEventListener("click",()=>{$("menu").setAttribute("aria-expanded",$("sidebar").classList.toggle("mobile-open"));});
+// A single decorative indicator follows the existing active navigation button.
+const nav=document.querySelector(".primary-nav"),pill=document.createElement("span");
+pill.className="nav-motion-pill";pill.setAttribute("aria-hidden","true");nav.prepend(pill);
+function positionPill(){
+  const active=nav.querySelector("button.active");if(!active||!nav.clientWidth)return;
+  for(const [key,v] of Object.entries({left:active.offsetLeft,top:active.offsetTop,width:active.offsetWidth,height:active.offsetHeight}))pill.style.setProperty("--pill-"+key,v+"px");
+  nav.classList.add("motion-nav-ready");
+}
+function closeModules(returnFocus=false){
+  $("sidebar").classList.remove("mobile-open");$("menu").setAttribute("aria-expanded","false");
+  if(returnFocus)$("menu").focus();
+}
+$("menu").addEventListener("click",event=>{
+  if($("sidebar").classList.contains("mobile-open"))return closeModules();
+  $("sidebar").classList.add("mobile-open");$("menu").setAttribute("aria-expanded","true");
+  const b=$("menu").getBoundingClientRect(),r=$("sidebar").getBoundingClientRect();
+  $("sidebar").style.setProperty("--menu-origin",Math.max(0,Math.min(r.width,b.left+b.width/2-r.left))+"px");
+  positionPill();if(event.detail===0)nav.querySelector("button.active")?.focus();
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&$("sidebar").classList.contains("mobile-open")){event.preventDefault();closeModules(true);}});
+document.addEventListener("pointerdown",event=>{if($("sidebar").classList.contains("mobile-open")&&!$("sidebar").contains(event.target)&&!$("menu").contains(event.target))closeModules();});
+if("ResizeObserver" in window)new ResizeObserver(positionPill).observe(nav);else window.addEventListener("resize",positionPill);
 $("search").addEventListener("input",()=>{if(currentView!=="estimate")showView("estimate",false,true);else showFields();});
 function setButtons(enabled){for(const id of ["save","csv","print","print-section","set-defaults"])$(id).disabled=!enabled;}
 function readSaved(){try{return parseHistory(localStorage.getItem(STORE));}catch{return [];}}
@@ -173,7 +195,7 @@ function showHistory(){
   });
 }
 function scenarioName(){return $("scenario").value.trim().slice(0,80)||"Sample contract";}
-function clearNotice(){$("storage-status").textContent="";}
+function clearNotice(){$("storage-status").textContent="";if($("save").classList.contains("saved-feedback"))resetSaveFeedback();}
 $("inputs").addEventListener("input",()=>{clearNotice();render();});
 $("scenario").addEventListener("input",()=>{clearNotice();updateProject();});
 $("vehicle").addEventListener("change",()=>{clearNotice();reset($("vehicle").value);});
@@ -182,17 +204,39 @@ $("new").addEventListener("click",()=>{$("scenario").value="New TTU project";res
 $("set-defaults").addEventListener("click",()=>{
   if(!latest)return;try{let records={};try{records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}")||{};}catch{}if(typeof records!=="object"||Array.isArray(records))records={};records[$("vehicle").value]=latest.a;localStorage.setItem(DEFAULT_STORE,JSON.stringify(records));$("storage-status").textContent="Defaults saved for this vehicle preset in this browser.";}catch{$("storage-status").textContent="Browser storage is unavailable.";}
 });
-$("clear-defaults").addEventListener("click",()=>{
-  try{let records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}")||{};delete records[$("vehicle").value];localStorage.setItem(DEFAULT_STORE,JSON.stringify(records));}catch{}reset($("vehicle").value,false);$("storage-status").textContent="Original fictional sample values restored.";
+// Restore affects the active preset only; the pointer hold is optional.
+function restoreDefaults(){
+  let persisted=true;
+  try{let records=JSON.parse(localStorage.getItem(DEFAULT_STORE)||"{}")||{};delete records[$("vehicle").value];localStorage.setItem(DEFAULT_STORE,JSON.stringify(records));}catch{persisted=false;}
+  reset($("vehicle").value,false);
+  $("storage-status").textContent=persisted?"Original fictional sample values restored.":"Current sample values restored; browser storage is unavailable, so saved defaults could not be removed.";
+}
+const restore=$("clear-defaults"),dialog=$("restore-dialog");let startHold=null,pointer=null,skipClick=false;
+function cancelHold(){startHold=null;pointer=null;restore.classList.remove("holding");}
+restore.addEventListener("pointerdown",event=>{if(event.button!==0||!event.isPrimary)return;skipClick=false;startHold=performance.now();pointer=event.pointerId;restore.classList.add("holding");});
+for(const name of ["pointerleave","pointercancel"])restore.addEventListener(name,cancelHold);
+restore.addEventListener("contextmenu",event=>{if(startHold!==null)event.preventDefault();});
+restore.addEventListener("pointerup",event=>{
+  const complete=pointer===event.pointerId&&startHold!==null&&performance.now()-startHold>=650;
+  cancelHold();if(complete){skipClick=true;restoreDefaults();setTimeout(()=>{skipClick=false;},0);}
 });
+restore.addEventListener("click",()=>{if(skipClick){skipClick=false;return;}if(typeof dialog.showModal==="function"){dialog.returnValue="cancel";dialog.showModal();}else if(window.confirm($("restore-copy").textContent))restoreDefaults();});
+dialog.addEventListener("close",()=>{if(dialog.returnValue==="restore")restoreDefaults();restore.focus();});
+window.addEventListener("blur",cancelHold);document.addEventListener("keydown",event=>{if(event.key==="Escape")cancelHold();});
 function setTheme(theme){
   document.documentElement.dataset.theme=theme;
-  $("theme").textContent=theme==="dark"?"☀ Light mode":"☾ Dark mode";
+  $("theme-icon").textContent=theme==="dark"?"☀":"☾";$("theme-label").textContent=theme==="dark"?"Light mode":"Dark mode";
   $("theme").setAttribute("aria-pressed",String(theme==="dark"));
   try{localStorage.setItem(THEME_STORE,theme);}catch{}
 }
 try{setTheme(localStorage.getItem(THEME_STORE)==="light"?"light":"dark");}catch{setTheme("dark");}
-$("theme").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+$("theme").addEventListener("click",()=>{
+  setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+  if(!matchMedia("(prefers-reduced-motion:reduce)").matches&&$("theme-icon").animate)$("theme-icon").animate([{transform:"scale(1.22,.76)"},{transform:"scale(.91,1.08)"},{transform:"scale(1)"}],{duration:220,easing:"ease-out"});
+});
+let feedbackTimer;
+function indicateSaved(){clearTimeout(feedbackTimer);$("save").textContent="Saved";$("save").classList.add("saved-feedback");feedbackTimer=setTimeout(resetSaveFeedback,1300);}
+function resetSaveFeedback(){clearTimeout(feedbackTimer);$("save").textContent="Save scenario";$("save").classList.remove("saved-feedback");}
 $("save").addEventListener("click",()=>{
   if(!latest)return;
   try {
@@ -201,7 +245,7 @@ $("save").addEventListener("click",()=>{
     localStorage.setItem(STORE,JSON.stringify(next));
     saved=next;
     showHistory();
-    $("storage-status").textContent="Scenario saved to this browser.";
+    $("storage-status").textContent="Scenario saved to this browser.";indicateSaved();
   }
   catch{$("storage-status").textContent="Browser storage is unavailable. Export CSV instead.";}
 });
@@ -237,4 +281,19 @@ window.addEventListener("storage",event=>{
     showHistory();
   }
 });
-initializeFields();saved=readSaved();showHistory();reset("20");showView("dashboard");
+initializeFields();
+const pointerMotion=matchMedia("(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)");
+const clamp=(v,max)=>Math.max(-max,Math.min(max,v));
+const cta=document.querySelector(".dashboard-heading button");
+function clearMagnet(){cta.style.removeProperty("--move-x");cta.style.removeProperty("--move-y");}
+cta.addEventListener("pointermove",event=>{if(!pointerMotion.matches||event.pointerType!=="mouse")return clearMagnet();const r=cta.getBoundingClientRect();cta.style.setProperty("--move-x",clamp((event.clientX-r.left-r.width/2)/18,3)+"px");cta.style.setProperty("--move-y",clamp((event.clientY-r.top-r.height/2)/9,2)+"px");});
+for(const name of ["pointerleave","pointercancel","blur"])cta.addEventListener(name,clearMagnet);
+pointerMotion.addEventListener("change",clearMagnet);
+for(const button of document.querySelectorAll(".module-link")){
+ const icon=button.querySelector("span");let prev=null;
+ const clear=()=>{prev=null;icon.style.removeProperty("--tilt");};
+ button.addEventListener("pointermove",event=>{if(!pointerMotion.matches||event.pointerType!=="mouse")return clear();icon.style.setProperty("--tilt",clamp(prev===null?0:(event.clientX-prev)*.25,6)+"deg");prev=event.clientX;});
+ for(const name of ["pointerleave","pointercancel"])button.addEventListener(name,clear);
+ pointerMotion.addEventListener("change",clear);
+}
+saved=readSaved();showHistory();reset("20");showView("dashboard");

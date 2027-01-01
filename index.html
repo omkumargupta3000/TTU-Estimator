@@ -12,7 +12,7 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h12v12H2zM14 10h4l4 4v3h-8M5 17v1a2 2 0 1 0 4 0v-1m8 0v1a2 2 0 1 0 4 0v-1"/></svg></span><div><strong>TTU Estimator</strong><small>Transport cost planning</small></div></div>
-  <div class="top-meta"><span>Public demonstration</span><button id="theme" type="button" class="theme-toggle" aria-pressed="true">☀ Light mode</button><button id="menu" type="button" class="theme-toggle" aria-expanded="false" aria-controls="sidebar">☰ Modules</button></div>
+  <div class="top-meta"><span>Public demonstration</span><button id="theme" type="button" class="theme-toggle" aria-pressed="true"><span id="theme-icon" aria-hidden="true">☀</span><span id="theme-label">Light mode</span></button><button id="menu" type="button" class="theme-toggle" aria-expanded="false" aria-controls="sidebar">☰ Modules</button></div>
 </header>
 <div class="app">
   <aside id="sidebar" class="sidebar" aria-label="Application navigation">
@@ -50,7 +50,7 @@
     <section data-view-panel="dashboard" aria-label="Main Dashboard">
       <div id="dashboard-body">
         <div class="dashboard-heading"><div><h2 id="dashboard-name">Sample contract</h2><p id="dashboard-meta" class="section-note"></p></div><button type="button" class="primary" data-view="ttu">Edit vehicle &amp; contract →</button></div>
-        <div id="dashboard-kpis" class="dashboard-kpis"></div>
+        <div id="dashboard-kpis" class="dashboard-kpis" aria-busy="true"><p class="sr-only">Preparing cost dashboard</p><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div><div class="dash-kpi skeleton-kpi" aria-hidden="true"><span></span><strong></strong><small></small></div></div>
         <div class="dashboard-grid">
           <section class="panel dashboard-panel"><div class="panel-title"><h2>Annual cost breakdown</h2><span class="subtext">Average per year</span></div><div id="dashboard-bars" class="dashboard-bars"></div></section>
           <section class="panel dashboard-panel"><div class="panel-title"><h2>Cost distribution</h2><span class="subtext">Full contract</span></div><div id="cost-chart" class="cost-chart"></div><div id="cost-legend" class="cost-legend"></div></section>
@@ -67,7 +67,7 @@
       <div class="panel setup">
         <div><label for="scenario">Scenario name</label><input id="scenario" maxlength="80" value="Sample contract" aria-describedby="scenario-note"><small id="scenario-note" class="field-help">Use a generic label, not client details.</small></div>
         <div><label for="vehicle">Vehicle preset</label><select id="vehicle"><option value="20">20–24 MT example</option><option value="30">30–35 MT example</option></select><small class="field-help">Select a fictional starting scenario.</small></div>
-        <div class="default-actions"><button id="reset" type="button" class="secondary">Reset values</button><button id="set-defaults" type="button" class="secondary">Save as defaults</button><button id="clear-defaults" type="button" class="secondary">Restore sample defaults</button></div>
+        <div class="default-actions"><button id="reset" type="button" class="secondary">Reset values</button><button id="set-defaults" type="button" class="secondary">Save as defaults</button><button id="clear-defaults" type="button" class="secondary" aria-describedby="restore-help">Restore sample defaults</button><small id="restore-help" class="hold-help">Hold to restore, or activate and confirm.</small></div>
       </div>
       <div class="layout">
         <section class="assumptions">
@@ -105,6 +105,10 @@
     <footer><span>Educational model · No online payments, accounts or database server.</span><span>Review inputs before making decisions.</span></footer>
   </main>
 </div>
-<noscript>Enable JavaScript to calculate estimates.</noscript>
+<dialog id="restore-dialog" aria-labelledby="restore-title" aria-describedby="restore-copy">
+<h2 id="restore-title">Restore sample defaults?</h2>
+<p id="restore-copy">This removes the custom defaults for this vehicle preset and replaces current inputs with fictional sample values. Saved scenarios are not deleted.</p>
+<form method="dialog" class="dialog-actions"><button value="cancel" type="submit" class="secondary" autofocus>Cancel</button><button value="restore" type="submit" class="primary">Restore defaults</button></form>
+</dialog><noscript><style>.skeleton-kpi{display:none}</style>Enable JavaScript to calculate estimates.</noscript>
 </body>
 </html>
