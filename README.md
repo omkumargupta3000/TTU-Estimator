@@ -10,6 +10,13 @@ Use a static web server (e.g. `python3 -m http.server 8000`), then open `http://
 node --test
 ```
 
+The `Estimator checks` GitHub Actions job runs the tests above and JavaScript
+syntax checks on pull requests targeting `main` and pushes to `main`. It needs
+no secrets, dependencies, or build step. Use a feature branch and pull request,
+review the automated results and independent review findings, and leave the
+final merge decision to the repository owner. The PR checklist is guidance, not
+a branch-protection or AI-review configuration.
+
 ## Explain the design
 - Model inputs are controlled by a schema (label, unit, allowed range, required integer/decimal precision). The sample presets are data, not constants embedded in equations; every key financial input can be replaced.
 - `validate` checks finite, nonnegative values, positive denominators, range constraints, two decimal places, and the vehicle-life constraint. It returns all invalid fields.
